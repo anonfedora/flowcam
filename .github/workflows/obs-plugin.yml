@@ -19,7 +19,7 @@ jobs:
         with: { name: flowcam-obs-linux, path: build/flowcam.so }
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       OBS_VERSION: "31.1.1"
       DEPS_VERSION: "2025-07-11"
