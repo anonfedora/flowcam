@@ -7,9 +7,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      # ubuntu-latest runners ship an Android SDK already (cmdline-tools on PATH) — no need for
+      # ubuntu-latest runners ship an Android SDK already, just not on PATH — no need for
       # android-actions/setup-android@v3, which tries to install the long-removed legacy "tools"
-      # package and fails every run with "Failed to find package 'tools'".
+      # package and fails every run with "Failed to find package 'tools'". Glob instead of a
+      # hardcoded version (e.g. cmdline-tools/latest) since the installed version/layout has
+      # drifted across runner images before.
+      - name: Put cmdline-tools on PATH
+        run: |
+          sdkmanager_dir=$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -print -quit)")
+          echo "$sdkmanager_dir" >> "$GITHUB_PATH"
       - run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
       - run: sdkmanager "ndk;27.2.12479018"
       - uses: dtolnay/rust-toolchain@stable
