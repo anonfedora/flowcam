@@ -52,6 +52,8 @@ jobs:
             -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
           cmake --build build --target obs-frontend-api --config Release --parallel
           cmake --install build --component Development --config Release --prefix "$GITHUB_WORKSPACE/.deps"
+      - name: Diagnose installed layout (temporary)
+        run: find "$GITHUB_WORKSPACE/.deps" -iname "*obs*config*.cmake" -o -iname "*.cps" | grep -i obs
       - name: Configure + build FlowCam plugin
         run: |
           cmake -S obs-plugin -B build \
