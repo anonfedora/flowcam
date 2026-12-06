@@ -17,5 +17,54 @@ jobs:
           /tmp/dt /tmp/t.h264
       - uses: actions/upload-artifact@v4
         with: { name: flowcam-obs-linux, path: build/flowcam.so }
-  # Windows/macOS: build inside obsproject/obs-plugintemplate's workflows (see docs/BUILDING.md),
-  # which download obs-deps/Qt and produce signed installers.
+
+  macos:
+    runs-on: macos-14
+    env:
+      OBS_VERSION: "31.1.1"
+      DEPS_VERSION: "2025-07-11"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      # Same pinned obs-deps/Qt6/obs-studio versions and URLs obsproject/obs-plugintemplate's own
+      # CI uses (cmake/macos/buildspec.cmake + buildspec.json there) — reused directly rather than
+      # adopting the whole template, since our CMakeLists.txt already works standalone via plain
+      # find_package() and doesn't need the template's own build-system conventions.
+      - name: Download OBS build dependencies
+        run: |
+          mkdir -p .deps && cd .deps
+          curl -L --retry 3 -o obs-deps.tar.xz "https://github.com/obsproject/obs-deps/releases/download/${DEPS_VERSION}/macos-deps-${DEPS_VERSION}-universal.tar.xz"
+          curl -L --retry 3 -o obs-deps-qt6.tar.xz "https://github.com/obsproject/obs-deps/releases/download/${DEPS_VERSION}/macos-deps-qt6-${DEPS_VERSION}-universal.tar.xz"
+          curl -L --retry 3 -o obs-studio.tar.gz "https://github.com/obsproject/obs-studio/archive/refs/tags/${OBS_VERSION}.tar.gz"
+          mkdir -p obs-deps-universal obs-deps-qt6-universal
+          tar -xf obs-deps.tar.xz -C obs-deps-universal
+          tar -xf obs-deps-qt6.tar.xz -C obs-deps-qt6-universal
+          tar -xzf obs-studio.tar.gz
+          xattr -r -d com.apple.quarantine . || true
+      - name: Build libobs + obs-frontend-api (headers/import libs only, no UI/plugins)
+        run: |
+          cd ".deps/obs-studio-${OBS_VERSION}"
+          cmake -S . -B build -G Xcode \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/.deps/obs-deps-universal;$GITHUB_WORKSPACE/.deps/obs-deps-qt6-universal" \
+            -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+          cmake --build build --target obs-frontend-api --config Release --parallel
+          cmake --install build --component Development --config Release --prefix "$GITHUB_WORKSPACE/.deps"
+      - name: Configure + build FlowCam plugin
+        run: |
+          cmake -S obs-plugin -B build \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/.deps;$GITHUB_WORKSPACE/.deps/obs-deps-universal;$GITHUB_WORKSPACE/.deps/obs-deps-qt6-universal" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+          cmake --build build -j
+      - name: Assemble .plugin bundle
+        run: |
+          bundle=build/flowcam.plugin
+          mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+          cp build/flowcam.so "$bundle/Contents/MacOS/flowcam.so"
+          cp -R obs-plugin/data/* "$bundle/Contents/Resources/"
+          codesign --force --sign - --deep "$bundle" || true
+          cd build && zip -r -y flowcam-obs-macos.zip flowcam.plugin >/dev/null
+      - uses: actions/upload-artifact@v4
+        with: { name: flowcam-obs-macos, path: build/flowcam-obs-macos.zip }
