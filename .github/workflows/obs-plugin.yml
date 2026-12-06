@@ -111,18 +111,22 @@ jobs:
         # instance of Visual Studio" even though windows-latest ships it — letting CMake
         # auto-detect the installed generator (still passing -A x64) sidesteps both.
         #
-        # /WX- (CMAKE_C_FLAGS/CMAKE_CXX_FLAGS) disables MSVC warnings-as-errors for this upstream
-        # dependency's own build: obs-studio 31.1.1's obs-properties.c trips C4244 (double->bool
-        # narrowing) under MSVC, which obs-studio's CMake promotes to a hard error (C2220) by
-        # default — it's their source, not ours, so suppressing -as-error here (not in our own
-        # plugin's build step below) is the right fix rather than patching their code. This was
-        # the real cause of the earlier "file INSTALL cannot find obs.dll" failures: libobs.vcxproj
-        # was failing to compile at all, so obs.dll was never produced for the install step to
-        # find — not a transient file lock, which is what two earlier fix attempts (removing
-        # --parallel, then a retry loop around cmake --install) wrongly assumed.
+        # /wd4244 (CMAKE_C_FLAGS/CMAKE_CXX_FLAGS) disables that specific MSVC warning for this
+        # upstream dependency's own build: obs-studio 31.1.1's obs-properties.c trips C4244
+        # (double->bool narrowing), which obs-studio's CMake promotes to a hard error (C2220) via
+        # its own /WX — it's their source, not ours, so suppressing it here (not in our own
+        # plugin's build step below) is the right fix rather than patching their code. A blanket
+        # "/WX-" was tried first but didn't work: libobs's CMakeLists sets /WX via per-target
+        # compile options, which land after our global CMAKE_*_FLAGS on the cl.exe command line,
+        # so its /WX won the last-one-wins ordering. /wd4244 isn't subject to that ordering — once
+        # a warning number is disabled, no later /WX can promote it. This was the real cause of
+        # the earlier "file INSTALL cannot find obs.dll" failures: libobs.vcxproj was failing to
+        # compile at all, so obs.dll was never produced for the install step to find — not a
+        # transient file lock, which is what two earlier fix attempts (removing --parallel, then a
+        # retry loop around cmake --install) wrongly assumed.
         run: |
           cd ".deps/obs-studio-$env:OBS_VERSION"
-          cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF -DCMAKE_C_FLAGS="/WX-" -DCMAKE_CXX_FLAGS="/WX-"
+          cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF -DCMAKE_C_FLAGS="/wd4244" -DCMAKE_CXX_FLAGS="/wd4244"
           cmake --build build --target obs-frontend-api --config Release
           cmake --install build --component Development --config Release --prefix "$env:GITHUB_WORKSPACE/.deps"
       - name: Configure + build FlowCam plugin
