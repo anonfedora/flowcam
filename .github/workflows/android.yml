@@ -26,7 +26,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: rust }
       - run: cargo install cargo-ndk --locked
-      - run: ./gradlew assembleRelease
+      # --no-configuration-cache: buildOpusAndroid (a custom Gradle task) calls Task.project at
+      # execution time, which the configuration cache doesn't support. The build itself succeeds
+      # either way (all tasks run fine) — without this flag Gradle still exits non-zero purely
+      # over failing to *store* the cache, turning a successful build into a reported CI failure.
+      - run: ./gradlew assembleRelease --no-configuration-cache
         working-directory: android
       - uses: actions/upload-artifact@v4
         with: { name: flowcam-apk, path: android/app/build/outputs/apk/release/*.apk }
