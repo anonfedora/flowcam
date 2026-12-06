@@ -30,19 +30,24 @@ find_package(FFmpeg REQUIRED COMPONENTS avcodec avutil)
 # flowcam.so always resolves relative to wherever the plugin bundle itself ends up — not to
 # wherever it happened to be built — so it works on an end user's machine, not just in CI.
 if(APPLE)
+  # Flat AGL.framework/AGL, no Versions/ nesting or symlinks — matches the structure already
+  # proven (in an earlier, CI-YAML-only version of this workaround) to satisfy ld's -framework
+  # search; a later attempt to build a "proper" versioned bundle here via file(CREATE_LINK ...)
+  # broke the build ("ld: framework 'AGL' not found") because those two symlink creations were
+  # never checked for success, and if either silently failed the top-level AGL.framework/AGL
+  # path ld actually looks for never existed.
   set(_agl_stub_dir "${CMAKE_BINARY_DIR}/agl-stub")
-  if(NOT EXISTS "${_agl_stub_dir}/AGL.framework/Versions/A/AGL")
-    file(MAKE_DIRECTORY "${_agl_stub_dir}/AGL.framework/Versions/A")
+  set(_agl_stub_lib "${_agl_stub_dir}/AGL.framework/AGL")
+  if(NOT EXISTS "${_agl_stub_lib}")
+    file(MAKE_DIRECTORY "${_agl_stub_dir}/AGL.framework")
     execute_process(COMMAND cc -dynamiclib
-      -install_name "@loader_path/../Frameworks/AGL.framework/Versions/A/AGL"
-      -o "${_agl_stub_dir}/AGL.framework/Versions/A/AGL" -x c /dev/null
+      -install_name "@loader_path/../Frameworks/AGL.framework/AGL"
+      -o "${_agl_stub_lib}" -x c /dev/null
       RESULT_VARIABLE _agl_cc_result
       OUTPUT_VARIABLE _agl_cc_out ERROR_VARIABLE _agl_cc_err)
     if(NOT _agl_cc_result EQUAL 0)
       message(FATAL_ERROR "AGL stub: cc failed (${_agl_cc_result}): ${_agl_cc_out} ${_agl_cc_err}")
     endif()
-    file(CREATE_LINK "A" "${_agl_stub_dir}/AGL.framework/Versions/Current" SYMBOLIC)
-    file(CREATE_LINK "Versions/Current/AGL" "${_agl_stub_dir}/AGL.framework/AGL" SYMBOLIC)
   endif()
   # A plain list(APPEND CMAKE_FRAMEWORK_PATH ...) only shadows it as a normal variable, which is
   # not reliably what the linker's -framework resolution consults — forcing it into the cache
