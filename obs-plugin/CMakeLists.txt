@@ -35,11 +35,20 @@ if(APPLE)
     file(MAKE_DIRECTORY "${_agl_stub_dir}/AGL.framework/Versions/A")
     execute_process(COMMAND cc -dynamiclib
       -install_name "@loader_path/../Frameworks/AGL.framework/Versions/A/AGL"
-      -o "${_agl_stub_dir}/AGL.framework/Versions/A/AGL" -x c /dev/null)
+      -o "${_agl_stub_dir}/AGL.framework/Versions/A/AGL" -x c /dev/null
+      RESULT_VARIABLE _agl_cc_result
+      OUTPUT_VARIABLE _agl_cc_out ERROR_VARIABLE _agl_cc_err)
+    if(NOT _agl_cc_result EQUAL 0)
+      message(FATAL_ERROR "AGL stub: cc failed (${_agl_cc_result}): ${_agl_cc_out} ${_agl_cc_err}")
+    endif()
     file(CREATE_LINK "A" "${_agl_stub_dir}/AGL.framework/Versions/Current" SYMBOLIC)
     file(CREATE_LINK "Versions/Current/AGL" "${_agl_stub_dir}/AGL.framework/AGL" SYMBOLIC)
   endif()
-  list(APPEND CMAKE_FRAMEWORK_PATH "${_agl_stub_dir}")
+  # A plain list(APPEND CMAKE_FRAMEWORK_PATH ...) only shadows it as a normal variable, which is
+  # not reliably what the linker's -framework resolution consults — forcing it into the cache
+  # matches the one mechanism already confirmed (via -D on the command line) to actually work.
+  set(CMAKE_FRAMEWORK_PATH "${CMAKE_FRAMEWORK_PATH};${_agl_stub_dir}" CACHE STRING "" FORCE)
+  message(STATUS "AGL stub framework path: ${_agl_stub_dir} (CMAKE_FRAMEWORK_PATH=${CMAKE_FRAMEWORK_PATH})")
 endif()
 
 # ---- Rust core via Corrosion -------------------------------------------------
