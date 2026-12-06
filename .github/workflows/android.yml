@@ -7,7 +7,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: android-actions/setup-android@v3
+      # ubuntu-latest runners ship an Android SDK already (cmdline-tools on PATH) — no need for
+      # android-actions/setup-android@v3, which tries to install the long-removed legacy "tools"
+      # package and fails every run with "Failed to find package 'tools'".
+      - run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
       - run: sdkmanager "ndk;27.2.12479018"
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-linux-android }
