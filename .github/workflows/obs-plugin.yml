@@ -92,19 +92,20 @@ jobs:
           Expand-Archive -Path obs-studio.zip -DestinationPath . -Force
       - name: Build libobs + obs-frontend-api (headers/import libs only, no UI/plugins)
         shell: pwsh
+        # Single-line cmake invocations, no explicit -G: a backtick-continued multi-line command
+        # here previously got mis-parsed (a stray "CMake Warning: Ignoring extra path '.0.0'"),
+        # and pinning "-G Visual Studio 17 2022" then failed outright with "could not find any
+        # instance of Visual Studio" even though windows-latest ships it — letting CMake
+        # auto-detect the installed generator (still passing -A x64) sidesteps both.
         run: |
           cd ".deps/obs-studio-$env:OBS_VERSION"
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
-            -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" `
-            -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF
+          cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF
           cmake --build build --target obs-frontend-api --config Release --parallel
           cmake --install build --component Development --config Release --prefix "$env:GITHUB_WORKSPACE/.deps"
       - name: Configure + build FlowCam plugin
         shell: pwsh
         run: |
-          cmake -S obs-plugin -B build -G "Visual Studio 17 2022" -A x64 `
-            -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps;$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" `
-            -DCMAKE_BUILD_TYPE=Release
+          cmake -S obs-plugin -B build -A x64 -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps;$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release --parallel
       - name: Assemble plugin package
         shell: pwsh
