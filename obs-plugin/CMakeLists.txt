@@ -17,11 +17,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-find_package(libobs REQUIRED)
-find_package(obs-frontend-api REQUIRED)
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
-find_package(FFmpeg REQUIRED COMPONENTS avcodec avutil)
-
 # libobs's exported CMake target still lists "-framework AGL" (Apple's old, fully
 # removed-from-the-SDK-and-runtime OpenGL framework) as a link requirement, even though nothing
 # in this plugin calls into it — a stale legacy reference. A trivial empty dylib satisfies the
@@ -29,6 +24,13 @@ find_package(FFmpeg REQUIRED COMPONENTS avcodec avutil)
 # linker default to the stub's own on-disk build path) means the load command baked into
 # flowcam.so always resolves relative to wherever the plugin bundle itself ends up — not to
 # wherever it happened to be built — so it works on an end user's machine, not just in CI.
+#
+# Must run BEFORE find_package(libobs REQUIRED) below: libobs's exported config resolves
+# "-framework AGL" to a concrete path via its own find_library() call made AT THE MOMENT
+# find_package(libobs) executes, using CMAKE_FRAMEWORK_PATH's value right then — not a later,
+# lazy lookup at link time. Registering the stub afterward (as two earlier attempts at this did)
+# means libobs's own find_library(AGL) already failed by the time ours runs, and no later
+# CMAKE_FRAMEWORK_PATH update fixes the unresolved "-framework AGL" token it falls back to.
 if(APPLE)
   # Flat AGL.framework/AGL, no Versions/ nesting or symlinks — matches the structure already
   # proven (in an earlier, CI-YAML-only version of this workaround) to satisfy ld's -framework
@@ -55,6 +57,11 @@ if(APPLE)
   set(CMAKE_FRAMEWORK_PATH "${CMAKE_FRAMEWORK_PATH};${_agl_stub_dir}" CACHE STRING "" FORCE)
   message(STATUS "AGL stub framework path: ${_agl_stub_dir} (CMAKE_FRAMEWORK_PATH=${CMAKE_FRAMEWORK_PATH})")
 endif()
+
+find_package(libobs REQUIRED)
+find_package(obs-frontend-api REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(FFmpeg REQUIRED COMPONENTS avcodec avutil)
 
 # ---- Rust core via Corrosion -------------------------------------------------
 option(FLOWCAM_USE_SYSTEM_CORROSION "Use an installed Corrosion instead of fetching it" OFF)
