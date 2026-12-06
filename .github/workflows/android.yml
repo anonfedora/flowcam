@@ -17,7 +17,10 @@ jobs:
           sdkmanager_dir=$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -print -quit)")
           echo "$sdkmanager_dir" >> "$GITHUB_PATH"
       - run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
-      - run: sdkmanager "ndk;27.2.12479018"
+      # Must match app/build.gradle.kts's ndkVersion exactly — AGP looks for this precise
+      # version under $ANDROID_HOME/ndk/, not just "some NDK", and reports "NDK is not
+      # installed" if the installed patch version differs even slightly.
+      - run: sdkmanager "ndk;27.1.12297006"
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-linux-android }
       - uses: Swatinem/rust-cache@v2
