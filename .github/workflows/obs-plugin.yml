@@ -110,22 +110,21 @@ jobs:
         # and pinning "-G Visual Studio 17 2022" then failed outright with "could not find any
         # instance of Visual Studio" even though windows-latest ships it — letting CMake
         # auto-detect the installed generator (still passing -A x64) sidesteps both.
+        #
+        # /WX- (CMAKE_C_FLAGS/CMAKE_CXX_FLAGS) disables MSVC warnings-as-errors for this upstream
+        # dependency's own build: obs-studio 31.1.1's obs-properties.c trips C4244 (double->bool
+        # narrowing) under MSVC, which obs-studio's CMake promotes to a hard error (C2220) by
+        # default — it's their source, not ours, so suppressing -as-error here (not in our own
+        # plugin's build step below) is the right fix rather than patching their code. This was
+        # the real cause of the earlier "file INSTALL cannot find obs.dll" failures: libobs.vcxproj
+        # was failing to compile at all, so obs.dll was never produced for the install step to
+        # find — not a transient file lock, which is what two earlier fix attempts (removing
+        # --parallel, then a retry loop around cmake --install) wrongly assumed.
         run: |
           cd ".deps/obs-studio-$env:OBS_VERSION"
-          cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF
+          cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF -DCMAKE_C_FLAGS="/WX-" -DCMAKE_CXX_FLAGS="/WX-"
           cmake --build build --target obs-frontend-api --config Release
-          # "file INSTALL cannot find obs.dll: File exists" persisted even after removing
-          # --parallel above — MSBuild can still parallelize within a single target's own
-          # compilation, so the install step can still race a file that's momentarily locked
-          # (antivirus scan / not-yet-released handle) right after the linker writes it.
-          # Retry rather than guess at another build-flag fix for a transient OS-level lock.
-          $ok = $false
-          for ($i = 0; $i -lt 5; $i++) {
-            cmake --install build --component Development --config Release --prefix "$env:GITHUB_WORKSPACE/.deps"
-            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
-            Start-Sleep -Seconds 3
-          }
-          if (-not $ok) { throw "cmake --install failed after retries" }
+          cmake --install build --component Development --config Release --prefix "$env:GITHUB_WORKSPACE/.deps"
       - name: Configure + build FlowCam plugin
         shell: pwsh
         run: |
