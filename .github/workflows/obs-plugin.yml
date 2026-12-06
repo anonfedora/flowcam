@@ -1,0 +1,21 @@
+name: obs-plugin
+"on": [push, pull_request]
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - run: sudo apt-get update && sudo apt-get install -y libobs-dev libavcodec-dev libavutil-dev qt6-base-dev cmake ffmpeg
+      - run: cmake -S obs-plugin -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+      - name: decoder latency test
+        run: |
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -t 2 -c:v libx264 -bf 0 -f h264 /tmp/t.h264
+          g++ -std=c++17 -O2 -I/usr/include/obs obs-plugin/tests/decoder_test.cpp obs-plugin/src/decoder.cpp -lavcodec -lavutil -o /tmp/dt
+          /tmp/dt /tmp/t.h264
+      - uses: actions/upload-artifact@v4
+        with: { name: flowcam-obs-linux, path: build/flowcam.so }
+  # Windows/macOS: build inside obsproject/obs-plugintemplate's workflows (see docs/BUILDING.md),
+  # which download obs-deps/Qt and produce signed installers.

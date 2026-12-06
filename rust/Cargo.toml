@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/flowcam-proto",
+    "crates/flowcam-transport",
+    "crates/flowcam-android",
+    "crates/flowcam-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+
+[workspace.dependencies]
+flowcam-proto = { path = "crates/flowcam-proto" }
+flowcam-transport = { path = "crates/flowcam-transport" }
+
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", features = ["alloc"] }
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }
+quinn = "0.11"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rcgen = "0.13"
+sha2 = "0.10"
+hex = "0.4"
+mdns-sd = "0.13"
+rand = "0.8"
+parking_lot = "0.12"
+tracing = { version = "0.1", features = ["log"] }
+audiopus = "0.2"
+libc = "0.2"
+
+# Size + speed for shipped binaries (phone .so and OBS plugin static lib).
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"   # never unwind across JNI / C ABI boundaries
+# "debuginfo" (not `true`/"symbols"): full symbol stripping also removes the UniFFI metadata
+# section that `uniffi-bindgen generate --library ...` reads to produce the Kotlin bindings.
+strip = "debuginfo"
+debug = false

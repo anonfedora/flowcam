@@ -1,0 +1,25 @@
+[package]
+name = "flowcam-ffi"
+description = "OBS-side receiver hub exposed through a C ABI (linked statically into the OBS plugin)"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "flowcam_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+flowcam-proto.workspace = true
+flowcam-transport.workspace = true
+tokio.workspace = true
+quinn.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+audiopus.workspace = true
+# Build libopus from source and link it statically: no runtime dependency for OBS/Android.
+audiopus_sys = { version = "0.1", features = ["static"] }  # same version audiopus 0.2 uses
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+qrcode = { version = "0.14", default-features = false }
+
+[dev-dependencies]
+flowcam-transport.workspace = true

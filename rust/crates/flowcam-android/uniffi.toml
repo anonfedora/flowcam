@@ -1,0 +1,4 @@
+# UniFFI Kotlin bindings config
+[bindings.kotlin]
+package_name = "app.flowcam.core"
+cdylib_name = "flowcam_android"

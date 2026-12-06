@@ -1,0 +1,20 @@
+name: android
+"on": [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "ndk;27.2.12479018"
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-linux-android }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - run: cargo install cargo-ndk --locked
+      - run: ./gradlew assembleRelease
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with: { name: flowcam-apk, path: android/app/build/outputs/apk/release/*.apk }

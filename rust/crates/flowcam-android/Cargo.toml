@@ -1,0 +1,32 @@
+[package]
+name = "flowcam-android"
+description = "Phone-side native core: connection manager, ABR, Opus audio, zero-copy JNI video path"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "flowcam_android"
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+flowcam-proto.workspace = true
+flowcam-transport.workspace = true
+tokio.workspace = true
+quinn.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+audiopus.workspace = true
+# Build libopus from source and link it statically: no runtime dependency for OBS/Android.
+audiopus_sys = { version = "0.1", features = ["static"] }  # same version audiopus 0.2 uses
+uniffi = { version = "0.28", features = ["cli"] }
+jni = "0.21"
+
+[target.'cfg(target_os = "android")'.dependencies]
+oboe = "0.6"
+android_logger = "0.14"
+log = "0.4"

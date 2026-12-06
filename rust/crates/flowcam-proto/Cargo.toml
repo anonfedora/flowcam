@@ -1,0 +1,14 @@
+[package]
+name = "flowcam-proto"
+description = "FlowCam wire protocol + realtime control algorithms shared by phone and OBS plugin"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bytes.workspace = true
+serde.workspace = true
+postcard.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+libc.workspace = true

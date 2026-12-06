@@ -1,0 +1,11 @@
+[env]
+# Always build the bundled libopus and link it statically (ignore system pkg-config copies),
+# so the OBS plugin and the Android .so have no external Opus dependency.
+LIBOPUS_NO_PKG = "1"
+LIBOPUS_STATIC = "1"
+
+[target.aarch64-linux-android]
+# oboe-sys (Google's Oboe C++ audio library) needs the NDK's C++ runtime for its vtables
+# (__cxa_pure_virtual etc.), but its own build.rs has the `-lc++_static` link comment disabled.
+# Without this, libflowcam_android.so fails to dlopen on-device.
+rustflags = ["-C", "link-arg=-lc++_static", "-C", "link-arg=-lc++abi"]

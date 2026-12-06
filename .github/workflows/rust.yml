@@ -1,0 +1,21 @@
+name: rust
+"on": [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy, rustfmt }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - run: cargo test --all
+        working-directory: rust
+      - run: cargo clippy --all-targets -- -D warnings -A clippy::missing_safety_doc -A clippy::doc_lazy_continuation -A clippy::doc_overindented_list_items
+        working-directory: rust
+      - name: C header is up to date
+        working-directory: rust/crates/flowcam-ffi
+        run: |
+          cargo install cbindgen --locked
+          cbindgen --config cbindgen.toml --crate flowcam-ffi --output /tmp/flowcam.h
+          diff -u ../../../obs-plugin/src/flowcam.h /tmp/flowcam.h

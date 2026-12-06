@@ -1,0 +1,19 @@
+[package]
+name = "flowcam-transport"
+description = "USB (TCP over adb reverse) and Wi-Fi (QUIC datagrams) links, pairing identity, mDNS discovery"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+flowcam-proto.workspace = true
+bytes.workspace = true
+tokio.workspace = true
+quinn.workspace = true
+rustls.workspace = true
+rcgen.workspace = true
+sha2.workspace = true
+hex.workspace = true
+mdns-sd.workspace = true
+rand.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

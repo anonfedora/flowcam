@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FlowCam" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <!-- Content draws edge-to-edge (MainActivity calls enableEdgeToEdge()); status/nav bar
+             colors are set transparent by that call and ignored by the OS on API 35+ anyway. -->
+    </style>
+</resources>
