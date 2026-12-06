@@ -22,6 +22,26 @@ find_package(obs-frontend-api REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 find_package(FFmpeg REQUIRED COMPONENTS avcodec avutil)
 
+# libobs's exported CMake target still lists "-framework AGL" (Apple's old, fully
+# removed-from-the-SDK-and-runtime OpenGL framework) as a link requirement, even though nothing
+# in this plugin calls into it — a stale legacy reference. A trivial empty dylib satisfies the
+# linker. Giving it an explicit @loader_path-relative install name (rather than letting the
+# linker default to the stub's own on-disk build path) means the load command baked into
+# flowcam.so always resolves relative to wherever the plugin bundle itself ends up — not to
+# wherever it happened to be built — so it works on an end user's machine, not just in CI.
+if(APPLE)
+  set(_agl_stub_dir "${CMAKE_BINARY_DIR}/agl-stub")
+  if(NOT EXISTS "${_agl_stub_dir}/AGL.framework/Versions/A/AGL")
+    file(MAKE_DIRECTORY "${_agl_stub_dir}/AGL.framework/Versions/A")
+    execute_process(COMMAND cc -dynamiclib
+      -install_name "@loader_path/../Frameworks/AGL.framework/Versions/A/AGL"
+      -o "${_agl_stub_dir}/AGL.framework/Versions/A/AGL" -x c /dev/null)
+    file(CREATE_LINK "A" "${_agl_stub_dir}/AGL.framework/Versions/Current" SYMBOLIC)
+    file(CREATE_LINK "Versions/Current/AGL" "${_agl_stub_dir}/AGL.framework/AGL" SYMBOLIC)
+  endif()
+  list(APPEND CMAKE_FRAMEWORK_PATH "${_agl_stub_dir}")
+endif()
+
 # ---- Rust core via Corrosion -------------------------------------------------
 option(FLOWCAM_USE_SYSTEM_CORROSION "Use an installed Corrosion instead of fetching it" OFF)
 if(FLOWCAM_USE_SYSTEM_CORROSION)
@@ -83,6 +103,7 @@ if(WIN32)
 elseif(APPLE)
   install(TARGETS flowcam LIBRARY DESTINATION flowcam.plugin/Contents/MacOS)
   install(DIRECTORY data/ DESTINATION flowcam.plugin/Contents/Resources)
+  install(DIRECTORY "${_agl_stub_dir}/AGL.framework" DESTINATION flowcam.plugin/Contents/Frameworks USE_SOURCE_PERMISSIONS)
 else()
   install(TARGETS flowcam LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/obs-plugins)
   install(DIRECTORY data/ DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/obs/obs-plugins/flowcam)

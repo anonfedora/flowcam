@@ -55,28 +55,24 @@ jobs:
             -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
           cmake --build build --target obs-frontend-api --config Release --parallel
           cmake --install build --component Development --config Release --prefix "$GITHUB_WORKSPACE/.deps"
-      - name: Stub out AGL.framework
-        # libobs's exported CMake target still lists "-framework AGL" (Apple's old, fully
-        # removed-from-the-SDK OpenGL framework) as a link requirement, even though nothing in
-        # this plugin calls into it — a stale legacy reference, not an actual runtime need. A
-        # trivial empty dylib named AGL inside a fake AGL.framework satisfies the linker without
-        # providing (or needing) any real functionality.
-        run: |
-          mkdir -p .deps/stub-frameworks/AGL.framework
-          cc -dynamiclib -o .deps/stub-frameworks/AGL.framework/AGL -x c /dev/null
       - name: Configure + build FlowCam plugin
+        # The AGL.framework stub libobs needs at link time (see CMakeLists.txt) is now generated
+        # and given a portable @loader_path install name by CMakeLists.txt itself, not here —
+        # that way a standalone/non-CI Apple build gets the same fix, and the stub's path can't
+        # leak into the shipped binary the way an ad-hoc CI-only stub previously did.
         run: |
           cmake -S obs-plugin -B build \
             -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/.deps;$GITHUB_WORKSPACE/.deps/obs-deps-universal;$GITHUB_WORKSPACE/.deps/obs-deps-qt6-universal" \
-            -DCMAKE_FRAMEWORK_PATH="$GITHUB_WORKSPACE/.deps/Frameworks;$GITHUB_WORKSPACE/.deps/stub-frameworks" \
+            -DCMAKE_FRAMEWORK_PATH="$GITHUB_WORKSPACE/.deps/Frameworks" \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
           cmake --build build -j
       - name: Assemble .plugin bundle
         run: |
           bundle=build/flowcam.plugin
-          mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+          mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$bundle/Contents/Frameworks"
           cp build/flowcam.so "$bundle/Contents/MacOS/flowcam.so"
           cp -R obs-plugin/data/* "$bundle/Contents/Resources/"
+          cp -R build/agl-stub/AGL.framework "$bundle/Contents/Frameworks/"
           codesign --force --sign - --deep "$bundle" || true
           cd build && zip -r -y flowcam-obs-macos.zip flowcam.plugin >/dev/null
       - uses: actions/upload-artifact@v4
