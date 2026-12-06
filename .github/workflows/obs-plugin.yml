@@ -28,6 +28,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: rust }
+      # audiopus_sys's build.rs shells out to autoreconf to build the bundled libopus from
+      # source; macOS runners don't ship autotools by default.
+      - run: brew install autoconf automake libtool
       # Same pinned obs-deps/Qt6/obs-studio versions and URLs obsproject/obs-plugintemplate's own
       # CI uses (cmake/macos/buildspec.cmake + buildspec.json there) — reused directly rather than
       # adopting the whole template, since our CMakeLists.txt already works standalone via plain
@@ -101,7 +104,10 @@ jobs:
         run: |
           cd ".deps/obs-studio-$env:OBS_VERSION"
           cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF
-          cmake --build build --target obs-frontend-api --config Release --parallel
+          # No --parallel here: a parallel MSBuild produced "file INSTALL cannot find
+          # obs.dll: File exists" on install — looks like a race between parallel build
+          # outputs and the install step picking them up. Build is slower but reliable.
+          cmake --build build --target obs-frontend-api --config Release
           cmake --install build --component Development --config Release --prefix "$env:GITHUB_WORKSPACE/.deps"
       - name: Configure + build FlowCam plugin
         shell: pwsh

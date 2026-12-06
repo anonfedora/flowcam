@@ -6,7 +6,7 @@ use flowcam_proto::{
     flags, Capabilities, ControlMsg, Hello, MediaHeader, MediaKind, PROTOCOL_VERSION,
 };
 use flowcam_transport::identity::parse_pairing_uri;
-use flowcam_transport::{quic, stream, Inbound, LinkTx};
+use flowcam_transport::{quic, stream, Inbound, LinkTx, SendError};
 use std::ffi::CString;
 use std::os::raw::c_void;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -72,6 +72,25 @@ async fn handshake(tx: &LinkTx, rx: &mut mpsc::Receiver<Inbound>, msg: ControlMs
     }
 }
 
+/// send_media never blocks — it returns Backlog instead of queueing when the writer task is
+/// momentarily behind (by design: see flowcam-transport's LinkTx::send_media doc comment).
+/// Production handles that by dropping the frame and resyncing on the next keyframe; this test
+/// instead retries briefly, since what it actually wants to assert is "the data arrives", and a
+/// CI runner being a bit slower than a dev machine to drain an 8-slot queue under a tight,
+/// backpressure-blind send loop isn't a real bug — it's exactly the race this API is documented
+/// to allow.
+async fn send_retry(tx: &LinkTx, hdr: MediaHeader, payload: &[u8]) {
+    for attempt in 0..200 {
+        match tx.send_media(hdr, payload) {
+            Ok(()) => return,
+            Err(SendError::Backlog) if attempt < 199 => {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            Err(e) => panic!("send_media failed after {attempt} attempts: {e:?}"),
+        }
+    }
+}
+
 async fn pump(tx: &LinkTx, rx: &mut mpsc::Receiver<Inbound>, frames: u32, frame_size: usize) {
     let enc = audiopus::coder::Encoder::new(
         audiopus::SampleRate::Hz48000,
@@ -96,15 +115,15 @@ async fn pump(tx: &LinkTx, rx: &mut mpsc::Receiver<Inbound>, frames: u32, frame_
         }
         let fl = if i == 0 { flags::KEYFRAME } else { 0 };
         let pts = i as i64 * 33_333;
-        tx.send_media(MediaHeader::new(MediaKind::Video, fl, i, pts), &video)
-            .unwrap();
+        send_retry(tx, MediaHeader::new(MediaKind::Video, fl, i, pts), &video).await;
         for k in 0..3 {
             let n = enc.encode_float(&[0.0f32; 480][..], &mut opus[..]).unwrap();
-            tx.send_media(
+            send_retry(
+                tx,
                 MediaHeader::new(MediaKind::Audio, 0, i * 3 + k, pts + k as i64 * 10_000),
                 &opus[..n],
             )
-            .unwrap();
+            .await;
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
