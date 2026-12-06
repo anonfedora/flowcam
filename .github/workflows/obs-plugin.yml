@@ -68,3 +68,56 @@ jobs:
           cd build && zip -r -y flowcam-obs-macos.zip flowcam.plugin >/dev/null
       - uses: actions/upload-artifact@v4
         with: { name: flowcam-obs-macos, path: build/flowcam-obs-macos.zip }
+
+  windows:
+    runs-on: windows-latest
+    env:
+      OBS_VERSION: "31.1.1"
+      DEPS_VERSION: "2025-07-11"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - name: Download OBS build dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path .deps | Out-Null
+          cd .deps
+          curl.exe -L --retry 3 -o obs-deps.zip "https://github.com/obsproject/obs-deps/releases/download/$env:DEPS_VERSION/windows-deps-$env:DEPS_VERSION-x64.zip"
+          curl.exe -L --retry 3 -o obs-deps-qt6.zip "https://github.com/obsproject/obs-deps/releases/download/$env:DEPS_VERSION/windows-deps-qt6-$env:DEPS_VERSION-x64.zip"
+          curl.exe -L --retry 3 -o obs-studio.zip "https://github.com/obsproject/obs-studio/archive/refs/tags/$env:OBS_VERSION.zip"
+          Expand-Archive -Path obs-deps.zip -DestinationPath obs-deps-x64 -Force
+          Expand-Archive -Path obs-deps-qt6.zip -DestinationPath obs-deps-qt6-x64 -Force
+          Expand-Archive -Path obs-studio.zip -DestinationPath . -Force
+      - name: Build libobs + obs-frontend-api (headers/import libs only, no UI/plugins)
+        shell: pwsh
+        run: |
+          cd ".deps/obs-studio-$env:OBS_VERSION"
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" `
+            -DOBS_CMAKE_VERSION=3.0.0 -DENABLE_PLUGINS=OFF -DENABLE_FRONTEND=OFF
+          cmake --build build --target obs-frontend-api --config Release --parallel
+          cmake --install build --component Development --config Release --prefix "$env:GITHUB_WORKSPACE/.deps"
+      - name: Configure + build FlowCam plugin
+        shell: pwsh
+        run: |
+          cmake -S obs-plugin -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_PREFIX_PATH="$env:GITHUB_WORKSPACE/.deps;$env:GITHUB_WORKSPACE/.deps/obs-deps-x64;$env:GITHUB_WORKSPACE/.deps/obs-deps-qt6-x64" `
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel
+      - name: Assemble plugin package
+        shell: pwsh
+        run: |
+          $dest = "build/flowcam-obs-windows"
+          New-Item -ItemType Directory -Force -Path "$dest/obs-plugins/64bit" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$dest/data/obs-plugins/flowcam" | Out-Null
+          Copy-Item "build/Release/flowcam.dll" "$dest/obs-plugins/64bit/flowcam.dll"
+          Copy-Item -Recurse "obs-plugin/data/*" "$dest/data/obs-plugins/flowcam/"
+          # Qt6/ffmpeg runtime DLLs from the same obs-deps bundle the plugin linked against —
+          # exact subfolder layout unconfirmed until this actually runs; adjusted from real logs.
+          Copy-Item ".deps/obs-deps-qt6-x64/bin/*.dll" "$dest/obs-plugins/64bit/" -ErrorAction SilentlyContinue
+          Copy-Item ".deps/obs-deps-x64/bin/*.dll" "$dest/obs-plugins/64bit/" -ErrorAction SilentlyContinue
+          Compress-Archive -Path "$dest/*" -DestinationPath "build/flowcam-obs-windows.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: flowcam-obs-windows, path: build/flowcam-obs-windows.zip }
