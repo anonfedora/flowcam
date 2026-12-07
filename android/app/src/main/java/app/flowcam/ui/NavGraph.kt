@@ -90,6 +90,7 @@ fun FlowCamNavHost(activity: MainActivity) {
                     linkLabel = linkLabel(ui.link, settings.mode, settings.pairing),
                     showPreview = showPreview,
                     onTogglePreview = { showPreview = it; settings.showPreview = it },
+                    autoDimOnHeat = settings.autoDimOnHeat,
                     onStealth = { activity.setStealth(true); nav.navigate(Routes.STEALTH) },
                     onStop = { StreamService.stop(activity); nav.popBackStack(Routes.MAIN, inclusive = false) },
                 )

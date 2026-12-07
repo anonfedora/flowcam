@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import app.flowcam.MainActivity
 import app.flowcam.settings.AppSettings
 import app.flowcam.stream.StreamUiState
+import app.flowcam.ui.components.AbrBiasSelector
 import app.flowcam.ui.components.BottomNav
 import app.flowcam.ui.components.ConnectionModeSelector
 import app.flowcam.ui.components.InfoRow
@@ -47,10 +48,13 @@ fun SettingsScreen(
     onNavigateTab: (NavTab) -> Unit,
 ) {
     var mode by remember { mutableStateOf(settings.mode) }
+    var abrBias by remember { mutableStateOf(settings.abrBias) }
     var showPreview by remember { mutableStateOf(settings.showPreview) }
     var showStats by remember { mutableStateOf(settings.showStats) }
     var unprocessedMic by remember { mutableStateOf(settings.unprocessedMic) }
     var keepScreenOn by remember { mutableStateOf(settings.keepScreenOn) }
+    var autoDimOnHeat by remember { mutableStateOf(settings.autoDimOnHeat) }
+    var autoStartOnBoot by remember { mutableStateOf(settings.autoStartOnBoot) }
 
     Scaffold(
         containerColor = FlowCamColors.Bg,
@@ -81,6 +85,27 @@ fun SettingsScreen(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                Text(
+                    "Stream priority",
+                    color = FlowCamColors.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+                )
+                AbrBiasSelector(bias = abrBias, onSelect = { abrBias = it; settings.abrBias = it })
+                Text(
+                    "Quality tolerates a worse network before lowering bitrate; Latency backs off " +
+                        "sooner. Takes effect on the next Start streaming.",
+                    color = FlowCamColors.TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                ToggleRow(
+                    "Start streaming on boot",
+                    "Only after a reboot — plugging in USB while the app is already closed can't " +
+                        "reliably trigger this on Android, so that case isn't covered",
+                    autoStartOnBoot,
+                ) { autoStartOnBoot = it; settings.autoStartOnBoot = it }
             }
 
             Section("Audio") {
@@ -100,6 +125,11 @@ fun SettingsScreen(
 
             Section("Performance") {
                 InfoRow("Heat protection", subtitle = "Lowers quality before the phone throttles", value = "On")
+                ToggleRow(
+                    "Auto-dim on heat",
+                    "Engage Stealth automatically once the phone starts throttling",
+                    autoDimOnHeat,
+                ) { autoDimOnHeat = it; settings.autoDimOnHeat = it }
                 InfoRow(
                     "Backup recording",
                     subtitle = "Turn on in the FlowCam source in OBS",

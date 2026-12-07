@@ -211,9 +211,10 @@ fun StatusDot(color: Color, size: androidx.compose.ui.unit.Dp = 10.dp) {
     Box(Modifier.size(size).background(color, CircleShape))
 }
 
-/** The Auto/USB/Wi-Fi segmented control shown on Main and Settings. */
+/** Shared N-way segmented control shape — used for connection mode and ABR quality/latency bias,
+ * which only differ in their option list and labels. */
 @Composable
-fun ConnectionModeSelector(mode: app.flowcam.core.ConnectMode, enabled: Boolean = true, onSelect: (app.flowcam.core.ConnectMode) -> Unit) {
+fun <T> SegmentedSelector(options: List<T>, selected: T, label: (T) -> String, enabled: Boolean = true, onSelect: (T) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -221,28 +222,61 @@ fun ConnectionModeSelector(mode: app.flowcam.core.ConnectMode, enabled: Boolean 
             .border(1.dp, FlowCamColors.SurfaceBorder, RoundedCornerShape(14.dp))
             .padding(4.dp),
     ) {
-        for (m in listOf(app.flowcam.core.ConnectMode.AUTO, app.flowcam.core.ConnectMode.USB, app.flowcam.core.ConnectMode.WIFI)) {
-            val selected = m == mode
-            val label = when (m) {
-                app.flowcam.core.ConnectMode.AUTO -> "Auto"
-                app.flowcam.core.ConnectMode.USB -> "USB"
-                app.flowcam.core.ConnectMode.WIFI -> "Wi-Fi"
-            }
+        for (opt in options) {
+            val isSelected = opt == selected
             Box(
                 Modifier
                     .weight(1f)
                     .height(44.dp)
-                    .background(if (selected) Color(0xFF232831) else Color.Transparent, RoundedCornerShape(10.dp))
-                    .clickable(enabled = enabled) { onSelect(m) },
+                    .background(if (isSelected) Color(0xFF232831) else Color.Transparent, RoundedCornerShape(10.dp))
+                    .clickable(enabled = enabled) { onSelect(opt) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    label,
-                    color = if (selected) FlowCamColors.TextPrimary else FlowCamColors.TextSecondary,
+                    label(opt),
+                    color = if (isSelected) FlowCamColors.TextPrimary else FlowCamColors.TextSecondary,
                     fontSize = 14.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                 )
             }
         }
     }
+}
+
+/** The Auto/USB/Wi-Fi segmented control shown on Main and Settings. */
+@Composable
+fun ConnectionModeSelector(mode: app.flowcam.core.ConnectMode, enabled: Boolean = true, onSelect: (app.flowcam.core.ConnectMode) -> Unit) {
+    SegmentedSelector(
+        options = listOf(app.flowcam.core.ConnectMode.AUTO, app.flowcam.core.ConnectMode.USB, app.flowcam.core.ConnectMode.WIFI),
+        selected = mode,
+        label = {
+            when (it) {
+                app.flowcam.core.ConnectMode.AUTO -> "Auto"
+                app.flowcam.core.ConnectMode.USB -> "USB"
+                app.flowcam.core.ConnectMode.WIFI -> "Wi-Fi"
+            }
+        },
+        enabled = enabled,
+        onSelect = onSelect,
+    )
+}
+
+/** Quality/Balanced/Latency segmented control shown in Settings -> Connection. Biases the
+ * phone-side ABR's congestion sensitivity (see flowcam_proto::abr::AbrBias) — separate from the
+ * OBS-side jitter-buffer latency mode, which is its own control in the OBS plugin's properties. */
+@Composable
+fun AbrBiasSelector(bias: app.flowcam.core.AbrBias, enabled: Boolean = true, onSelect: (app.flowcam.core.AbrBias) -> Unit) {
+    SegmentedSelector(
+        options = listOf(app.flowcam.core.AbrBias.QUALITY, app.flowcam.core.AbrBias.BALANCED, app.flowcam.core.AbrBias.LATENCY),
+        selected = bias,
+        label = {
+            when (it) {
+                app.flowcam.core.AbrBias.QUALITY -> "Quality"
+                app.flowcam.core.AbrBias.BALANCED -> "Balanced"
+                app.flowcam.core.AbrBias.LATENCY -> "Latency"
+            }
+        },
+        enabled = enabled,
+        onSelect = onSelect,
+    )
 }

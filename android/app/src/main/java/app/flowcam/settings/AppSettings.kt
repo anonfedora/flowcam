@@ -1,6 +1,7 @@
 package app.flowcam.settings
 
 import android.content.Context
+import app.flowcam.core.AbrBias
 import app.flowcam.core.ConnectMode
 import app.flowcam.core.Pairing
 import java.util.UUID
@@ -18,6 +19,13 @@ class AppSettings(ctx: Context) {
     var mode: ConnectMode
         get() = runCatching { ConnectMode.valueOf(p.getString("mode", "AUTO")!!) }.getOrDefault(ConnectMode.AUTO)
         set(v) = p.edit().putString("mode", v.name).apply()
+
+    /** "Prioritize quality vs. latency" — biases the phone-side ABR's congestion sensitivity
+     * (see flowcam_proto::abr::AbrBias). Applied once at stream start, like [mode], not a live
+     * mid-stream override. */
+    var abrBias: AbrBias
+        get() = runCatching { AbrBias.valueOf(p.getString("abr_bias", "BALANCED")!!) }.getOrDefault(AbrBias.BALANCED)
+        set(v) = p.edit().putString("abr_bias", v.name).apply()
 
     var pairing: Pairing?
         get() {
@@ -60,6 +68,21 @@ class AppSettings(ctx: Context) {
     var keepScreenOn: Boolean
         get() = p.getBoolean("keep_screen_on", true)
         set(v) = p.edit().putBoolean("keep_screen_on", v).apply()
+
+    /** Auto-engage Stealth (near-black screen) once thermal status crosses "Moderate" —
+     * extends session length without the user having to notice and react manually. On by
+     * default since it's a safety net, not a behavior change the user has to opt into to get a
+     * working app; off turns it back into a purely manual Stealth button. */
+    var autoDimOnHeat: Boolean
+        get() = p.getBoolean("auto_dim_on_heat", true)
+        set(v) = p.edit().putBoolean("auto_dim_on_heat", v).apply()
+
+    /** Off by default: starting a foreground service from BOOT_COMPLETED without the user
+     * having asked for it is exactly the kind of background behavior Android (and Play Store
+     * policy) expects to be opt-in. See [app.flowcam.boot.BootReceiver]. */
+    var autoStartOnBoot: Boolean
+        get() = p.getBoolean("auto_start_on_boot", false)
+        set(v) = p.edit().putBoolean("auto_start_on_boot", v).apply()
 
     /** Manual correction on top of the camera's reported SENSOR_ORIENTATION, in 0/90/180/270,
      * for when that value doesn't actually produce an upright portrait feed on a given device. */

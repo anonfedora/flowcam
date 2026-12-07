@@ -54,6 +54,10 @@ data class LocalOverrides(
     val micMuted: Boolean = false,
     val rotationAdjustDeg: Int = 0,
     val zoomRatio: Float = 1f,
+    /** Raw CONTROL_AE_EXPOSURE_COMPENSATION steps (device-specific step size, typically 1/3 or
+     * 1/2 EV) — CameraController.apply() clamps to the device's real CONTROL_AE_COMPENSATION_RANGE
+     * regardless of what's sent, so this doesn't need to match it exactly. */
+    val exposureComp: Int = 0,
     val useFrontCamera: Boolean = false,
     val focusTap: FocusTap? = null,
     val photoCaptureNonce: Long = 0,
@@ -81,6 +85,7 @@ object StreamState {
     fun setMicMuted(muted: Boolean) = _overrides.update { it.copy(micMuted = muted) }
     fun setRotationAdjust(deg: Int) = _overrides.update { it.copy(rotationAdjustDeg = ((deg % 360) + 360) % 360) }
     fun setZoom(ratio: Float) = _overrides.update { it.copy(zoomRatio = ratio) }
+    fun setExposureComp(steps: Int) = _overrides.update { it.copy(exposureComp = steps) }
     fun setUseFrontCamera(front: Boolean) = _overrides.update { it.copy(useFrontCamera = front) }
     fun requestFocus(xNorm: Float, yNorm: Float) =
         _overrides.update { it.copy(focusTap = FocusTap(xNorm, yNorm, System.nanoTime())) }

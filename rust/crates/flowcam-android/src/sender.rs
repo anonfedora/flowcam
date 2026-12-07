@@ -238,6 +238,12 @@ impl FlowSender {
         }
     }
 
+    /// User-facing quality/latency bias (Settings -> Connection). No immediate bitrate change —
+    /// unlike set_bitrate_ceiling, this only affects how the ABR reacts to the *next* report.
+    pub fn set_abr_bias(&self, bias: AbrBias) {
+        self.shared.abr.lock().set_bias(bias.into());
+    }
+
     pub fn report_health(&self, h: PhoneHealth) {
         if let Some(l) = self.shared.link.lock().as_ref() {
             let _ = l.send_control(ControlMsg::PhoneStatus(PhoneStatus {

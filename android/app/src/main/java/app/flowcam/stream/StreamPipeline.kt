@@ -84,6 +84,7 @@ class StreamPipeline(private val ctx: Context) : SenderListener {
         sender = s
         handle = s.nativeHandle().toLong()
         s.start()
+        s.setAbrBias(settings.abrBias)
         thermal = ThermalGovernor(
             ctx,
             onCeiling = { f -> h.post { thermalFraction = f; applyCeiling() } },
@@ -95,6 +96,7 @@ class StreamPipeline(private val ctx: Context) : SenderListener {
         StreamState.setTorch(false)
         StreamState.setMicMuted(false)
         StreamState.setZoom(1f)
+        StreamState.setExposureComp(0)
         StreamState.setUseFrontCamera(false)
         StreamState.setRotationAdjust(settings.rotationAdjustDeg)
         restartVideo()
@@ -359,6 +361,7 @@ class StreamPipeline(private val ctx: Context) : SenderListener {
                     if (active != null) restartVideo()
                 }
                 if (cur.zoomRatio != last.zoomRatio && sender != null) camera.apply(CameraCmd.Zoom(cur.zoomRatio))
+                if (cur.exposureComp != last.exposureComp && sender != null) camera.apply(CameraCmd.ExposureCompensation(cur.exposureComp))
                 if (cur.useFrontCamera != last.useFrontCamera) {
                     val target = if (cur.useFrontCamera) CameraCaps.lenses(ctx).firstOrNull { it.label == "front" }
                         else CameraCaps.defaultBack(ctx)

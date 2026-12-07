@@ -44,6 +44,27 @@ impl From<VideoCodec> for p::Codec {
     }
 }
 
+/// User-facing "prioritize quality vs. latency" choice — biases the phone-side ABR's congestion
+/// sensitivity (see flowcam_proto::abr::AbrBias doc comment). Does not touch the OBS-side jitter
+/// buffer target delay; that's a separate, already-exposed control (OBS plugin's "FlowCam.Latency"
+/// property, flowcam_proto::LatencyMode) since the jitter buffer lives receiver-side.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbrBias {
+    Quality,
+    Balanced,
+    Latency,
+}
+
+impl From<AbrBias> for p::abr::AbrBias {
+    fn from(b: AbrBias) -> Self {
+        match b {
+            AbrBias::Quality => Self::Quality,
+            AbrBias::Balanced => Self::Balanced,
+            AbrBias::Latency => Self::Latency,
+        }
+    }
+}
+
 #[derive(uniffi::Record, Clone, Debug)]
 pub struct Pairing {
     pub host: String,

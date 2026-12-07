@@ -19,6 +19,8 @@
     <!-- Only needed on API 28 and below: MediaStore writes to app-created files on 29+ (scoped
          storage) don't require it. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- Only used when the user opts into "Start streaming on boot" in Settings. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".FlowCamApp"
@@ -62,6 +64,15 @@
             android:name=".stream.StreamService"
             android:exported="false"
             android:foregroundServiceType="camera|microphone" />
+
+        <receiver
+            android:name=".boot.BootReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

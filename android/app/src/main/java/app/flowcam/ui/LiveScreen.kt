@@ -83,6 +83,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private val thermalWords = listOf("Cool", "Light", "Moderate", "Severe", "Critical", "Emergency", "Shutdown")
+private const val THERMAL_AUTO_DIM_THRESHOLD = 2 // index of "Moderate" in thermalWords
 
 @Composable
 fun LiveScreen(
@@ -90,6 +91,7 @@ fun LiveScreen(
     linkLabel: String,
     showPreview: Boolean,
     onTogglePreview: (Boolean) -> Unit,
+    autoDimOnHeat: Boolean,
     onStealth: () -> Unit,
     onStop: () -> Unit,
 ) {
@@ -98,6 +100,17 @@ fun LiveScreen(
         while (ui.running) {
             delay(1000)
             elapsedSec++
+        }
+    }
+    // Fires onStealth() once this screen sees thermalStatus cross into "Moderate" or worse —
+    // once, not every recomposition, since onStealth() navigates away (so this composable stops
+    // observing anyway) but guards against firing again on whatever brief recomposition happens
+    // before that navigation completes.
+    var autoStealthFired by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.stats.thermalStatus, autoDimOnHeat) {
+        if (autoDimOnHeat && !autoStealthFired && ui.stats.thermalStatus >= THERMAL_AUTO_DIM_THRESHOLD) {
+            autoStealthFired = true
+            onStealth()
         }
     }
     val overrides by StreamState.overrides.collectAsState()
@@ -245,7 +258,11 @@ fun LiveScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    VerticalZoomSlider(zoom = overrides.zoomRatio, onZoomChange = { StreamState.setZoom(it) })
+                    VerticalSlider(
+                        value = overrides.zoomRatio,
+                        range = ZOOM_MIN..ZOOM_MAX,
+                        label = "%.1fx".format(overrides.zoomRatio),
+                    ) { StreamState.setZoom(it) }
                     IconButton(
                         onClick = { StreamState.setUseFrontCamera(!overrides.useFrontCamera) },
                         modifier = Modifier
@@ -281,35 +298,53 @@ fun LiveScreen(
                     )
                 }
 
-                IconButton(
-                    onClick = { StreamState.capturePhoto() },
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 16.dp)
-                        .size(44.dp)
-                        .background(Color(0x66000000), CircleShape)
-                        .border(1.dp, Color(0x40FFFFFF), CircleShape),
+                // Exposure slider + photo capture: mirrors the zoom+swap group on the opposite
+                // edge, same vertical-slider-plus-icon shape. Compensates for the phone's
+                // auto-exposure fighting bright/dark rooms without needing OBS-side color
+                // correction afterward.
+                Column(
+                    Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(Icons.Outlined.PhotoCamera, contentDescription = "Take photo", tint = Color.White, modifier = Modifier.size(22.dp))
-                }
-                // Banner keyed on the result's nonce: a fresh capture (even tapping the button
-                // again right away) gets its own nonce, so this re-shows and restarts its own
-                // auto-hide timer instead of silently extending a stale one.
-                ui.lastPhotoResult?.let { result ->
-                    var visible by remember(result.nonce) { mutableStateOf(true) }
-                    LaunchedEffect(result.nonce) { delay(1800); visible = false }
-                    if (visible) {
-                        Text(
-                            if (result.ok) "Photo saved" else "Couldn't save photo",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                    VerticalSlider(
+                        value = overrides.exposureComp.toFloat(),
+                        range = -6f..6f,
+                        label = "%+d".format(overrides.exposureComp),
+                    ) { StreamState.setExposureComp(it.roundToInt()) }
+                    // Box, not a plain IconButton, so the result banner below can anchor to the
+                    // button's own position — it used to be a fixed offset from the edge, which
+                    // broke once the button moved below the new exposure slider.
+                    Box {
+                        IconButton(
+                            onClick = { StreamState.capturePhoto() },
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = 68.dp)
-                                .background(if (result.ok) Color(0xCC1E7A4F) else Color(0xCC7A1E1E), RoundedCornerShape(999.dp))
-                                .padding(10.dp, 6.dp),
-                        )
+                                .size(44.dp)
+                                .background(Color(0x66000000), CircleShape)
+                                .border(1.dp, Color(0x40FFFFFF), CircleShape),
+                        ) {
+                            Icon(Icons.Outlined.PhotoCamera, contentDescription = "Take photo", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        // Banner keyed on the result's nonce: a fresh capture (even tapping the
+                        // button again right away) gets its own nonce, so this re-shows and
+                        // restarts its own auto-hide timer instead of silently extending a stale one.
+                        ui.lastPhotoResult?.let { result ->
+                            var visible by remember(result.nonce) { mutableStateOf(true) }
+                            LaunchedEffect(result.nonce) { delay(1800); visible = false }
+                            if (visible) {
+                                Text(
+                                    if (result.ok) "Photo saved" else "Couldn't save photo",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .offset(x = 52.dp)
+                                        .background(if (result.ok) Color(0xCC1E7A4F) else Color(0xCC7A1E1E), RoundedCornerShape(999.dp))
+                                        .padding(10.dp, 6.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -375,23 +410,30 @@ fun LiveScreen(
 private const val ZOOM_MIN = 1f
 private const val ZOOM_MAX = 8f // slider range; pinch-to-zoom on the preview can still go further
 
-/** DroidCam-style zoom bar, oriented vertically (our feed is portrait, unlike DroidCam's
- * landscape-first layout) — a filled track you can tap or drag anywhere on to set zoom
- * directly, not just nudge by delta, with the current fill height as the only "thumb". */
+/** DroidCam-style slider, oriented vertically (our feed is portrait, unlike DroidCam's
+ * landscape-first layout) — a filled track you can tap or drag anywhere on to jump straight to
+ * that value, with the current fill height as the only "thumb". Shared by zoom and exposure
+ * compensation, which only differ in range and label formatting. */
 @Composable
-private fun VerticalZoomSlider(zoom: Float, onZoomChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+private fun VerticalSlider(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    label: String,
+    modifier: Modifier = Modifier,
+    onValueChange: (Float) -> Unit,
+) {
     var trackHeightPx by remember { mutableFloatStateOf(0f) }
-    val fraction = ((zoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN)).coerceIn(0f, 1f)
+    val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
 
-    fun zoomFromY(y: Float) {
+    fun fromY(y: Float) {
         if (trackHeightPx <= 0f) return
         val f = 1f - (y / trackHeightPx).coerceIn(0f, 1f)
-        onZoomChange(ZOOM_MIN + f * (ZOOM_MAX - ZOOM_MIN))
+        onValueChange(range.start + f * (range.endInclusive - range.start))
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            "%.1fx".format(zoom),
+            label,
             color = Color.White,
             fontSize = 11.sp,
             fontFamily = FlowCamType.Mono,
@@ -413,9 +455,9 @@ private fun VerticalZoomSlider(zoom: Float, onZoomChange: (Float) -> Unit, modif
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        zoomFromY(down.position.y)
+                        fromY(down.position.y)
                         drag(down.id) { change ->
-                            zoomFromY(change.position.y)
+                            fromY(change.position.y)
                             change.consume()
                         }
                     }

@@ -1,8 +1,54 @@
 //! Adaptive bitrate controller (runs on the phone, fed by ReceiverReports + local send backlog).
 //!
-//! Multiplicative decrease (x0.7, at most every 500 ms) on loss / backlog / jitter spikes,
-//! slow additive-ish increase (x1.08 per second) after 3 s of clean reports.
+//! Multiplicative decrease (x0.7 by default, at most every 500 ms) on loss / backlog / jitter
+//! spikes, slow additive-ish increase (x1.08 per second) after 3 s of clean reports.
 //! A thermal ceiling (from ThermalGovernor.kt) caps the maximum.
+//!
+//! [AbrBias] biases how readily that decrease triggers — the user-facing "prioritize quality vs.
+//! latency" choice. It only affects the decrease side (thresholds + cut severity); the increase
+//! side is unchanged by design, since "grow back faster" isn't part of that choice.
+
+/// User-facing bias on the ABR's congestion sensitivity. Quality tolerates worse network
+/// conditions before cutting bitrate (and cuts less when it does); Latency reacts sooner and
+/// cuts harder. Balanced preserves this controller's original, un-biased behavior.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AbrBias {
+    Quality,
+    #[default]
+    Balanced,
+    Latency,
+}
+
+impl AbrBias {
+    fn loss_threshold_permille(&self) -> u16 {
+        match self {
+            AbrBias::Quality => 35,
+            AbrBias::Balanced => 20,
+            AbrBias::Latency => 10,
+        }
+    }
+    fn backlog_threshold(&self) -> f32 {
+        match self {
+            AbrBias::Quality => 0.65,
+            AbrBias::Balanced => 0.5,
+            AbrBias::Latency => 0.35,
+        }
+    }
+    fn jitter_threshold_us(&self) -> u32 {
+        match self {
+            AbrBias::Quality => 60_000,
+            AbrBias::Balanced => 40_000,
+            AbrBias::Latency => 25_000,
+        }
+    }
+    fn decrease_factor(&self) -> f64 {
+        match self {
+            AbrBias::Quality => 0.85,
+            AbrBias::Balanced => 0.7,
+            AbrBias::Latency => 0.6,
+        }
+    }
+}
 
 pub struct AbrController {
     pub min_bps: u32,
@@ -12,6 +58,7 @@ pub struct AbrController {
     last_decrease_us: i64,
     last_increase_us: i64,
     clean_since_us: Option<i64>,
+    bias: AbrBias,
 }
 
 impl AbrController {
@@ -24,7 +71,12 @@ impl AbrController {
             last_decrease_us: i64::MIN / 2,
             last_increase_us: i64::MIN / 2,
             clean_since_us: None,
+            bias: AbrBias::default(),
         }
+    }
+
+    pub fn set_bias(&mut self, bias: AbrBias) {
+        self.bias = bias;
     }
 
     pub fn current(&self) -> u32 {
@@ -62,11 +114,13 @@ impl AbrController {
         backlog_ratio: f32,
         now_us: i64,
     ) -> Option<u32> {
-        let congested = loss_permille > 20 || backlog_ratio > 0.5 || jitter_us > 40_000;
+        let congested = loss_permille > self.bias.loss_threshold_permille()
+            || backlog_ratio > self.bias.backlog_threshold()
+            || jitter_us > self.bias.jitter_threshold_us();
         if congested {
             self.clean_since_us = None;
             if now_us - self.last_decrease_us >= 500_000 {
-                let new = ((self.current_bps as f64) * 0.7) as u32;
+                let new = ((self.current_bps as f64) * self.bias.decrease_factor()) as u32;
                 let new = new.clamp(self.min_bps, self.cap());
                 self.last_decrease_us = now_us;
                 if new != self.current_bps {
