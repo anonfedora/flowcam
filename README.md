@@ -37,10 +37,13 @@ Prebuilt downloads (Android APK + OBS plugin for Windows/macOS/Linux) are on the
 
 **OBS plugin — macOS**
 1. Quit OBS Studio.
-2. Unzip and move `flowcam.plugin` into `~/Library/Application Support/obs-studio/plugins/`.
-3. The bundle is ad-hoc signed, not notarized — if OBS can't load it, run
-   `xattr -cr "~/Library/Application Support/obs-studio/plugins/flowcam.plugin"` or allow it via
-   **System Settings → Privacy & Security**.
+2. Double-click `FlowCam-OBS-Plugin-*-macos-arm64.pkg` and run through the installer (recommended
+   — it places the plugin and clears quarantine for you), or unzip the `.zip` and move
+   `flowcam.plugin` into `~/Library/Application Support/obs-studio/plugins/` yourself.
+3. Unsigned (no Apple Developer ID yet) — Gatekeeper will likely block it on first open. Either
+   way: right-click → **Open** the first time, or allow it via **System Settings → Privacy &
+   Security**; for the zip route specifically you can also run
+   `xattr -cr "~/Library/Application Support/obs-studio/plugins/flowcam.plugin"`.
 4. Relaunch OBS, add a source, pick **FlowCam Phone Camera**, then **Tools → FlowCam Pairing**.
 
 **OBS plugin — Linux**
