@@ -5,7 +5,10 @@ import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -196,36 +202,83 @@ fun LiveScreen(
 
                 // Floats over the video rather than taking its own layout space, so toggling it
                 // doesn't shrink the preview the way the old fixed controls panel did.
-                IconButton(
-                    onClick = { fullscreen = !fullscreen },
-                    modifier = Modifier
+                Column(
+                    Modifier
                         .align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(16.dp, 14.dp)
-                        .size(36.dp)
-                        .background(Color(0x66000000), CircleShape)
-                        .border(1.dp, Color(0x40FFFFFF), CircleShape),
+                        .padding(16.dp, 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                        contentDescription = if (fullscreen) "Exit fullscreen" else "Fullscreen",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    // Stealth lives only here now, not in the controls panel below — it's a
+                    // quick feed action, same as swap/photo/fullscreen, not a settings toggle.
+                    IconButton(
+                        onClick = onStealth,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color(0x66000000), CircleShape)
+                            .border(1.dp, Color(0x40FFFFFF), CircleShape),
+                    ) {
+                        Icon(Icons.Outlined.VisibilityOff, contentDescription = "Stealth", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(
+                        onClick = { fullscreen = !fullscreen },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color(0x66000000), CircleShape)
+                            .border(1.dp, Color(0x40FFFFFF), CircleShape),
+                    ) {
+                        Icon(
+                            if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                            contentDescription = if (fullscreen) "Exit fullscreen" else "Fullscreen",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
 
-                // Icon-only, no label — self-explanatory, and the ActionTile in the controls
-                // panel below already carries the "Swap" text for anyone who needs it spelled out.
-                IconButton(
-                    onClick = { StreamState.setUseFrontCamera(!overrides.useFrontCamera) },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 16.dp)
-                        .size(36.dp)
-                        .background(Color(0x66000000), CircleShape)
-                        .border(1.dp, Color(0x40FFFFFF), CircleShape),
+                // Zoom slider + swap camera: both on the feed only, nowhere in the controls
+                // panel — mirrors a DroidCam-style vertical zoom bar, oriented vertically since
+                // the feed itself is portrait.
+                Column(
+                    Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(Icons.Outlined.Cameraswitch, contentDescription = "Swap camera", tint = Color.White, modifier = Modifier.size(18.dp))
+                    VerticalZoomSlider(zoom = overrides.zoomRatio, onZoomChange = { StreamState.setZoom(it) })
+                    IconButton(
+                        onClick = { StreamState.setUseFrontCamera(!overrides.useFrontCamera) },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color(0x66000000), CircleShape)
+                            .border(1.dp, Color(0x40FFFFFF), CircleShape),
+                    ) {
+                        Icon(Icons.Outlined.Cameraswitch, contentDescription = "Swap camera", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                // Mic moved here from the controls panel, deliberately with no border/background
+                // (unlike the swap/photo/fullscreen buttons) — it's a live status indicator you
+                // glance at, not a chrome-y button, so tint alone (brightening with the live mic
+                // level) carries the "is it actually picking up sound" cue.
+                IconButton(
+                    onClick = { StreamState.setMicMuted(!overrides.micMuted) },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(top = 54.dp, start = 16.dp)
+                        .size(36.dp),
+                ) {
+                    val micTint = when {
+                        overrides.micMuted -> Color(0xFFFF8A8A)
+                        else -> lerp(Color(0xFFC9D0D8), FlowCamColors.Accent, (ui.stats.micLevel * 6f).coerceIn(0f, 1f))
+                    }
+                    Icon(
+                        if (overrides.micMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                        contentDescription = if (overrides.micMuted) "Unmute mic" else "Mute mic",
+                        tint = micTint,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
 
                 IconButton(
@@ -287,15 +340,6 @@ fun LiveScreen(
                         "Torch", active = overrides.torchOn, interactive = true, modifier = Modifier.weight(1f),
                     ) { StreamState.setTorch(!overrides.torchOn) }
                     ActionTile(
-                        if (overrides.micMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
-                        "Mic", active = !overrides.micMuted, interactive = true, modifier = Modifier.weight(1f),
-                        // Border brightens with the live mic RMS so you can see it's actually
-                        // picking up sound, not just that it's unmuted. *6 because normal speech
-                        // RMS on a phone mic is typically well under 1.0 — this is an uncalibrated
-                        // visual cue, not a real meter.
-                        level = if (overrides.micMuted) null else (ui.stats.micLevel * 6f),
-                    ) { StreamState.setMicMuted(!overrides.micMuted) }
-                    ActionTile(
                         Icons.Outlined.ScreenRotation,
                         "Rotate ${overrides.rotationAdjustDeg}°", active = overrides.rotationAdjustDeg != 0, interactive = true,
                         modifier = Modifier.weight(1f),
@@ -306,14 +350,13 @@ fun LiveScreen(
                         // so there's no single pair worth hiding.
                         StreamState.setRotationAdjust(overrides.rotationAdjustDeg + 90)
                     }
-                }
-                Spacer(Modifier.height(5.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    // Preview was previously paired with Stealth here; Stealth moved to a feed
+                    // icon (bottom-right), Mic moved to a feed icon (top-left) — neither lives in
+                    // the controls panel anymore.
                     ActionTile(
                         if (showPreview) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
                         "Preview", active = showPreview, interactive = true, modifier = Modifier.weight(1f),
                     ) { onTogglePreview(!showPreview) }
-                    ActionTile(Icons.Outlined.VisibilityOff, "Stealth", active = false, interactive = true, modifier = Modifier.weight(1f)) { onStealth() }
                 }
                 Text(
                     "Feed still rotated wrong? Tap Rotate until it looks right — it's remembered for next time.",
@@ -325,6 +368,66 @@ fun LiveScreen(
                 Spacer(Modifier.height(8.dp))
                 DangerButton("Stop streaming", onClick = onStop)
             }
+        }
+    }
+}
+
+private const val ZOOM_MIN = 1f
+private const val ZOOM_MAX = 8f // slider range; pinch-to-zoom on the preview can still go further
+
+/** DroidCam-style zoom bar, oriented vertically (our feed is portrait, unlike DroidCam's
+ * landscape-first layout) — a filled track you can tap or drag anywhere on to set zoom
+ * directly, not just nudge by delta, with the current fill height as the only "thumb". */
+@Composable
+private fun VerticalZoomSlider(zoom: Float, onZoomChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    var trackHeightPx by remember { mutableFloatStateOf(0f) }
+    val fraction = ((zoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN)).coerceIn(0f, 1f)
+
+    fun zoomFromY(y: Float) {
+        if (trackHeightPx <= 0f) return
+        val f = 1f - (y / trackHeightPx).coerceIn(0f, 1f)
+        onZoomChange(ZOOM_MIN + f * (ZOOM_MAX - ZOOM_MIN))
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            "%.1fx".format(zoom),
+            color = Color.White,
+            fontSize = 11.sp,
+            fontFamily = FlowCamType.Mono,
+            modifier = Modifier
+                .background(Color(0x66000000), RoundedCornerShape(999.dp))
+                .padding(7.dp, 3.dp),
+        )
+        Box(
+            modifier
+                .padding(top = 8.dp)
+                .width(30.dp)
+                .height(150.dp)
+                .onSizeChanged { trackHeightPx = it.height.toFloat() }
+                .background(Color(0x66000000), RoundedCornerShape(15.dp))
+                .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(15.dp))
+                // Low-level awaitFirstDown+drag (not detectDragGestures) so the slider reacts to
+                // the initial touch immediately — a plain tap-no-movement wouldn't trigger
+                // detectDragGestures' onDragStart at all, since that waits for touch-slop.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        zoomFromY(down.position.y)
+                        drag(down.id) { change ->
+                            zoomFromY(change.position.y)
+                            change.consume()
+                        }
+                    }
+                },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(fraction)
+                    .background(FlowCamColors.Accent, RoundedCornerShape(15.dp)),
+            )
         }
     }
 }
