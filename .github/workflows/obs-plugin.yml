@@ -1,6 +1,7 @@
 name: obs-plugin
 "on":
   push:
+    branches: ["main"]
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
     paths-ignore: ["**.md", "docs/**"]
