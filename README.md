@@ -23,6 +23,41 @@ sync, thermal management and instant reconnect.
                      shared crates: flowcam-proto (wire format + algorithms), flowcam-transport
 ```
 
+## Download & install
+
+Prebuilt downloads (Android APK + OBS plugin for Windows/macOS/Linux) are on the
+[latest release](https://github.com/anonfedora/flowcam/releases/latest). No build tools needed.
+
+**OBS plugin — Windows**
+1. Quit OBS Studio.
+2. Unzip `FlowCam-OBS-Plugin-*-windows-x64.zip` and merge its `obs-plugins/` and `data/` folders
+   into your OBS install directory (e.g. `C:\Program Files\obs-studio\`).
+3. Relaunch OBS, add a source, pick **FlowCam Phone Camera**, then **Tools → FlowCam Pairing**
+   for the QR code / IP + PIN.
+
+**OBS plugin — macOS**
+1. Quit OBS Studio.
+2. Unzip and move `flowcam.plugin` into `~/Library/Application Support/obs-studio/plugins/`.
+3. The bundle is ad-hoc signed, not notarized — if OBS can't load it, run
+   `xattr -cr "~/Library/Application Support/obs-studio/plugins/flowcam.plugin"` or allow it via
+   **System Settings → Privacy & Security**.
+4. Relaunch OBS, add a source, pick **FlowCam Phone Camera**, then **Tools → FlowCam Pairing**.
+
+**OBS plugin — Linux**
+1. Quit OBS Studio.
+2. Unzip `FlowCam-OBS-Plugin-*-linux-x64.zip` and place `lib/obs-plugins/flowcam.so` and
+   `share/obs/obs-plugins/flowcam/` into your OBS prefix (e.g. `/usr/lib/x86_64-linux-gnu/obs-plugins/`
+   and `/usr/share/obs/obs-plugins/flowcam/`), or the equivalent Flatpak plugin directory.
+3. Relaunch OBS, add a source, pick **FlowCam Phone Camera**, then **Tools → FlowCam Pairing**.
+
+**Android app**
+1. Download `FlowCam-*.apk`, allow installs from that source, install.
+2. Open FlowCam, grant Camera/Microphone/Notifications permissions.
+3. USB: just plug in the phone. Wi-Fi: tap **Pair**, scan the QR code OBS shows above (or use
+   **Enter IP and PIN instead**), then **Start streaming**.
+
+Full per-platform setup text (same as above) also ships in each release's notes.
+
 ## Repository layout
 
 | Path | What |
@@ -55,8 +90,8 @@ Full instructions: [docs/BUILDING.md](docs/BUILDING.md). Every optimization and 
 
 | Part | State |
 |---|---|
-| Rust core | Builds, clippy-clean; 9 unit tests + 1 end-to-end test (USB TCP, Wi-Fi QUIC with fragmentation, pairing rejection, cert pinning, clock sync, Opus) pass. |
-| OBS plugin | Builds against libobs 30 / FFmpeg 6 / Qt 6 on Linux with zero warnings; decoder test verifies 0 frames of decode delay for H.264 and HEVC. |
-| Android app | Complete source; not yet compiled in CI (needs Android SDK/NDK). Expect small fixes on first build — see docs/BUILDING.md. |
+| Rust core | Builds, clippy-clean; 9 unit tests + 1 end-to-end test (USB TCP, Wi-Fi QUIC with fragmentation, pairing rejection, cert pinning, clock sync, Opus) pass in CI. |
+| OBS plugin | Builds in CI against the pinned OBS 31.1.1 SDK on Linux, macOS (arm64) and Windows (x64); Linux job also runs a decoder test verifying 0 frames of decode delay for H.264. Compile/link success only — not yet verified loading inside a real running OBS Studio on any OS. |
+| Android app | Builds in CI (`assembleRelease` via Android SDK/NDK + cargo-ndk). |
 
 "FlowCam" is a working name: rename the package (`app.flowcam`), crate names and the OBS source id together if you rebrand.

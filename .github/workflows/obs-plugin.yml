@@ -1,5 +1,9 @@
 name: obs-plugin
-"on": [push, pull_request]
+"on":
+  push:
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
 jobs:
   linux:
     runs-on: ubuntu-24.04
