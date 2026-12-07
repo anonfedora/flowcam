@@ -1,0 +1,26 @@
+#!/bin/bash
+# pkgbuild payloads install relative to "/" as root, with no way to target a per-user home
+# directory directly (install-location can't contain "~" — that resolves to /var/root, not the
+# person actually running the installer). So the package payload lands at a neutral staging path
+# under /Library/Application Support/, and this postinstall script — which still runs as root —
+# moves it into the console (logged-in) user's own OBS plugins directory and fixes ownership.
+set -e
+
+STAGED="/Library/Application Support/flowcam-staging/flowcam.plugin"
+CONSOLE_USER=$(stat -f%Su /dev/console)
+USER_HOME=$(dscl . -read "/Users/$CONSOLE_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+if [ -z "$USER_HOME" ]; then USER_HOME="/Users/$CONSOLE_USER"; fi
+
+DEST_DIR="$USER_HOME/Library/Application Support/obs-studio/plugins"
+mkdir -p "$DEST_DIR"
+rm -rf "$DEST_DIR/flowcam.plugin"
+cp -R "$STAGED" "$DEST_DIR/flowcam.plugin"
+
+# Installer-delivered files don't carry the browser's download quarantine flag, but strip it
+# anyway in case a future packaging change reintroduces it, and fix ownership — the payload was
+# just copied as root, but OBS (and the user) need it owned by the actual account running OBS.
+xattr -cr "$DEST_DIR/flowcam.plugin" 2>/dev/null || true
+chown -R "$CONSOLE_USER" "$DEST_DIR/flowcam.plugin"
+
+rm -rf "/Library/Application Support/flowcam-staging"
+exit 0

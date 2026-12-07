@@ -79,8 +79,18 @@ jobs:
           cp -R build/agl-stub/AGL.framework "$bundle/Contents/Frameworks/"
           codesign --force --sign - --deep "$bundle" || true
           cd build && zip -r -y flowcam-obs-macos.zip flowcam.plugin >/dev/null
+      - name: Build .pkg installer
+        # No Apple Developer ID, so this is unsigned — Gatekeeper still warns on first open, same
+        # one-time friction as the zip — but it's double-click installable and the postinstall
+        # script (obs-plugin/packaging/macos/scripts/postinstall) finds the right OBS plugins
+        # directory and strips quarantine itself, instead of making the user do it by hand.
+        run: |
+          plugin_version=$(sed -nE 's/.*VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' obs-plugin/CMakeLists.txt | head -1)
+          ./obs-plugin/packaging/macos/build-pkg.sh build/flowcam.plugin "$plugin_version" build/flowcam-obs-macos.pkg
       - uses: actions/upload-artifact@v4
         with: { name: flowcam-obs-macos, path: build/flowcam-obs-macos.zip }
+      - uses: actions/upload-artifact@v4
+        with: { name: flowcam-obs-macos-pkg, path: build/flowcam-obs-macos.pkg }
 
   windows:
     runs-on: windows-latest
