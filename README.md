@@ -7,20 +7,30 @@ Raw USB latency is already near the hardware floor in mature apps; FlowCam's edg
 adaptive jitter buffering, live adaptive bitrate, QUIC datagrams, Opus audio with shared-clock A/V
 sync, thermal management and instant reconnect.
 
-```
- Android phone                                                     PC (OBS Studio)
- ┌──────────────────────────────────────────┐                     ┌───────────────────────────────────────────┐
- │ Camera2 ──Surface──▶ MediaCodec (HW)     │                     │ FlowCam OBS plugin (C++)                  │
- │   (GPU rotate only for 9:16 portrait)    │  USB: TCP via        │   ┌───────────────────────────────────┐   │
- │            │ direct ByteBuffer (JNI)     │  adb reverse         │   │ flowcam-ffi (Rust, static lib)    │   │
- │            ▼                             │ ───────────────────▶ │   │  hub: TCP+QUIC, mDNS, pairing     │   │
- │ Rust core (flowcam-android)              │  Wi-Fi: QUIC         │   │  reassembly, clock sync, jitter   │   │
- │  ABR · drop-don't-queue · Opus · mDNS    │  datagrams + TLS     │   │  Opus decode + PLC                │   │
- │            ▲                             │ ◀─────────────────── │   └───────────────┬───────────────────┘   │
- │ Oboe/AAudio mic (10 ms frames)           │  control: config,    │   FFmpeg HW decode (zero frame delay)     │
- │ Kotlin/Compose UI · foreground service   │  keyframes, reports  │   paced async source (unbuffered) + audio │
- └──────────────────────────────────────────┘                     └───────────────────────────────────────────┘
-                     shared crates: flowcam-proto (wire format + algorithms), flowcam-transport
+```mermaid
+flowchart LR
+    subgraph Phone["Android phone"]
+        direction TB
+        Cam["Camera2"] -->|Surface| Enc["MediaCodec HW encoder<br/>GPU rotate, 9:16 portrait only"]
+        Mic["Oboe / AAudio mic<br/>10 ms frames"]
+        Enc -->|"ByteBuffer (JNI)"| Core
+        Mic --> Core["flowcam-android (Rust core)<br/>ABR, drop-don't-queue, Opus encode, mDNS"]
+        UI["Kotlin + Compose UI<br/>foreground service"] -.->|"controls: torch, zoom, lens, mic"| Core
+    end
+
+    subgraph PC["PC — OBS Studio"]
+        direction TB
+        Plugin["FlowCam OBS plugin, C++"] --> FFI
+        FFI["flowcam-ffi, Rust static lib<br/>hub: TCP + QUIC, mDNS, pairing<br/>reassembly, clock sync, jitter<br/>Opus decode + PLC"] --> Dec["FFmpeg HW decode<br/>zero frame delay"]
+        Dec --> Src["Paced async OBS source<br/>unbuffered, plus audio"]
+    end
+
+    Core ==>|"media — USB: TCP via adb reverse, or Wi-Fi: QUIC + TLS"| FFI
+    FFI -.->|"control — config, keyframes, reports"| Core
+
+    Shared["shared crates: flowcam-proto (wire format + algorithms) · flowcam-transport"]
+    Core --- Shared
+    FFI --- Shared
 ```
 
 ## Download & install
