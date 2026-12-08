@@ -160,3 +160,21 @@ jobs:
           Compress-Archive -Path "$dest/*" -DestinationPath "build/flowcam-obs-windows.zip"
       - uses: actions/upload-artifact@v4
         with: { name: flowcam-obs-windows, path: build/flowcam-obs-windows.zip }
+      - name: Build Windows installer
+        shell: pwsh
+        # Only flowcam.dll + data files, not the Qt6/ffmpeg runtime DLLs the zip above bundles —
+        # see obs-plugin/packaging/windows/installer.nsi's header comment for why: a real OBS
+        # install already has those, and copying our own pinned versions over them risks a
+        # mismatch, which the zip's own release notes already call out as a known risk.
+        run: |
+          choco install nsis -y --no-progress
+          $plugin_version = (Select-String -Path obs-plugin/CMakeLists.txt -Pattern 'VERSION ([0-9]+\.[0-9]+\.[0-9]+)').Matches[0].Groups[1].Value
+          $payload = "obs-plugin/packaging/windows/payload"
+          New-Item -ItemType Directory -Force -Path "$payload/obs-plugins/64bit" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$payload/data/obs-plugins/flowcam" | Out-Null
+          Copy-Item "build/Release/flowcam.dll" "$payload/obs-plugins/64bit/flowcam.dll"
+          Copy-Item -Recurse "obs-plugin/data/*" "$payload/data/obs-plugins/flowcam/"
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$plugin_version" "obs-plugin\packaging\windows\installer.nsi"
+          Copy-Item "obs-plugin/packaging/windows/FlowCam-OBS-Plugin-v$plugin_version-windows-x64-setup.exe" "build/"
+      - uses: actions/upload-artifact@v4
+        with: { name: flowcam-obs-windows-installer, path: build/FlowCam-OBS-Plugin-v*-windows-x64-setup.exe }
