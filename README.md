@@ -40,8 +40,9 @@ Prebuilt downloads (Android APK + OBS plugin for Windows/macOS/Linux) are on the
 
 **OBS plugin — Windows**
 1. Quit OBS Studio.
-2. Unzip `FlowCam-OBS-Plugin-*-windows-x64.zip` and merge its `obs-plugins/` and `data/` folders
-   into your OBS install directory (e.g. `C:\Program Files\obs-studio\`).
+2. Run `FlowCam-OBS-Plugin-*-windows-x64-setup.exe` and click through it (detects your OBS
+   install path automatically, asks for admin rights to write into it), or unzip the `.zip` and
+   merge its `obs-plugins/` and `data/` folders into your OBS install directory yourself.
 3. Relaunch OBS, add a source, pick **FlowCam Phone Camera**, then **Tools → FlowCam Pairing**
    for the QR code / IP + PIN.
 
